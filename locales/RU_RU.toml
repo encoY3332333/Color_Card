@@ -11,6 +11,9 @@ color_generation = "Генерация цвета"
 palette_management = "Палитры"
 preset_color = "Предустановленные цвета"
 color_preview = "Предпросмотр цвета"
+ai_prompt = "Палитра по промпту"
+ai_region = "Анализ области"
+ai_quality = "Оценка цвета"
 settings = "Настройки"
 
 [title_bar]

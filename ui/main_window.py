@@ -178,6 +178,9 @@ class MainWindow(FluentWindow):
         'paletteManagement': FluentIcon.HEART,
         'presetColor': FluentIcon.BOOK_SHELF,
         'colorPreview': FluentIcon.VIEW,
+        'aiPrompt': FluentIcon.ROBOT,
+        'aiRegion': FluentIcon.CUT,
+        'aiQuality': FluentIcon.LABEL,
         'settings': FluentIcon.SETTING,
     }
 
@@ -221,6 +224,9 @@ class MainWindow(FluentWindow):
             'paletteManagement': ('ui.palette_management', 'PaletteManagementInterface'),
             'presetColor': ('ui.preset_color', 'PresetColorInterface'),
             'colorPreview': ('ui.color_preview', 'ColorPreviewInterface'),
+            'aiPrompt': ('ui.ai_prompt', 'AIPromptInterface'),
+            'aiRegion': ('ui.ai_region', 'AIRegionInterface'),
+            'aiQuality': ('ui.ai_quality', 'AIQualityInterface'),
             'settings': ('ui.settings', 'SettingsInterface'),
         }
 
@@ -533,6 +539,13 @@ class MainWindow(FluentWindow):
         """
         from ui.histograms import BaseHistogram
 
+        # 等待 AI 扩展功能的后台任务结束，避免退出时报 QThread 警告
+        try:
+            from ui.ai_widgets import wait_for_pending_workers
+            wait_for_pending_workers(self)
+        except Exception:
+            pass
+
         for histogram_widget in self.findChildren(BaseHistogram):
             if hasattr(histogram_widget, '_histogram_service'):
                 try:
@@ -618,6 +631,30 @@ class MainWindow(FluentWindow):
             self._get_interface('colorPreview'),
             FluentIcon.VIEW,
             tr('navigation.color_preview'),
+            position=NavigationItemPosition.TOP
+        )
+
+        # AI 提示词配色
+        self.addSubInterface(
+            self._get_interface('aiPrompt'),
+            FluentIcon.ROBOT,
+            tr('navigation.ai_prompt', '提示词生成配色'),
+            position=NavigationItemPosition.TOP
+        )
+
+        # AI 区域分析
+        self.addSubInterface(
+            self._get_interface('aiRegion'),
+            FluentIcon.CUT,
+            tr('navigation.ai_region', '区域框选分析'),
+            position=NavigationItemPosition.TOP
+        )
+
+        # AI 色彩质量评价
+        self.addSubInterface(
+            self._get_interface('aiQuality'),
+            FluentIcon.LABEL,
+            tr('navigation.ai_quality', '色彩质量评价'),
             position=NavigationItemPosition.TOP
         )
 
@@ -904,6 +941,9 @@ class MainWindow(FluentWindow):
             ('paletteManagement', tr('navigation.palette_management')),
             ('presetColor', tr('navigation.preset_color')),
             ('colorPreview', tr('navigation.color_preview')),
+            ('aiPrompt', tr('navigation.ai_prompt', '提示词生成配色')),
+            ('aiRegion', tr('navigation.ai_region', '区域框选分析')),
+            ('aiQuality', tr('navigation.ai_quality', '色彩质量评价')),
             ('settings', tr('navigation.settings')),
         ]
         for route_key, text in navigation_items:

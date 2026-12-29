@@ -11,6 +11,9 @@ color_generation = "配色生成"
 palette_management = "配色管理"
 preset_color = "内置色彩"
 color_preview = "配色预览"
+ai_prompt = "提示词配色"
+ai_region = "区域框选分析"
+ai_quality = "色彩质量评价"
 settings = "设置"
 
 [title_bar]

@@ -11,6 +11,9 @@ color_generation = "Color Generation"
 palette_management = "Palette Management"
 preset_color = "Preset Colors"
 color_preview = "Color Preview"
+ai_prompt = "AI Prompt Palette"
+ai_region = "AI Region Analysis"
+ai_quality = "AI Color Review"
 settings = "Settings"
 
 [title_bar]

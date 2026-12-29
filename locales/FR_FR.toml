@@ -11,6 +11,9 @@ color_generation = "Génération de couleurs"
 palette_management = "Gestion des palettes"
 preset_color = "Couleurs prédéfinies"
 color_preview = "Aperçu des couleurs"
+ai_prompt = "Palette par prompt"
+ai_region = "Analyse de zone"
+ai_quality = "Évaluation chromatique"
 settings = "Paramètres"
 
 [title_bar]
