@@ -1008,14 +1008,23 @@ class RegionCanvas(ImageDropCanvas):
             selected = index == self._selected
 
             fill = QColor(accent)
-            fill.setAlpha(58 if selected else 18)
+            fill.setAlpha(52 if selected else 26)
             painter.fillRect(view_rect, fill)
 
-            pen = QPen(accent if selected else QColor(accent.red(), accent.green(), accent.blue(), 170))
-            pen.setWidth(2 if selected else 1)
-            pen.setStyle(Qt.PenStyle.SolidLine if selected else Qt.PenStyle.DashLine)
-            painter.setPen(pen)
+            # 先画白色外描边再画强调色，保证在任意底图上都看得清
+            style = Qt.PenStyle.SolidLine if selected else Qt.PenStyle.DashLine
             painter.setBrush(Qt.BrushStyle.NoBrush)
+
+            halo = QPen(QColor(255, 255, 255, 235))
+            halo.setWidth(3 if selected else 3)
+            halo.setStyle(style)
+            painter.setPen(halo)
+            painter.drawRect(view_rect)
+
+            line = QPen(accent)
+            line.setWidth(2 if selected else 1)
+            line.setStyle(style)
+            painter.setPen(line)
             painter.drawRect(view_rect)
 
             self._draw_badge(painter, view_rect.topLeft(), str(index + 1), font, accent)
@@ -1027,8 +1036,11 @@ class RegionCanvas(ImageDropCanvas):
                 QPoint(max(self._drag_start.x(), self._drag_current.x()),
                        max(self._drag_start.y(), self._drag_current.y()))
             ).normalized()
-            painter.setPen(QPen(accent, 1, Qt.PenStyle.DashLine))
+            painter.setPen(QPen(QColor(255, 255, 255, 235), 3, Qt.PenStyle.DashLine))
             painter.setBrush(QColor(accent.red(), accent.green(), accent.blue(), 30))
+            painter.drawRect(drag_rect)
+            painter.setPen(QPen(accent, 1, Qt.PenStyle.DashLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRect(drag_rect)
 
     @staticmethod

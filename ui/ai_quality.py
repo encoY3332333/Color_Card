@@ -22,14 +22,16 @@ from PySide6.QtWidgets import (
 )
 from qfluentwidgets import (
     CaptionLabel, FluentIcon, InfoBar, InfoBarPosition, PrimaryPushButton,
-    PushButton, SmoothScrollArea, StrongBodyLabel, TextBrowser, isDarkTheme
+    PushButton, SmoothScrollArea, StrongBodyLabel, TextBrowser, isDarkTheme, qconfig
 )
 
 # 项目模块导入
 from adapter import AIClient
 from core.logger import get_logger, log_user_action
 from core.quality_evaluator import QualityEvaluator, QualityScore
-from utils.theme_colors import get_border_color, get_secondary_text_color
+from utils.theme_colors import (
+    get_border_color, get_dialog_bg_color, get_secondary_text_color, get_text_color
+)
 from .ai_widgets import (
     AIWorker, ImageDropCanvas, PaletteStrip, ScoreBar, ScoreRing,
     copy_to_clipboard, create_settings_dialog
@@ -162,12 +164,24 @@ class AIQualityInterface(QWidget):
 
         self.comment_browser = TextBrowser(container)
         self.comment_browser.setPlaceholderText('评价完成后，这里会给出总体评价、主要问题与改进建议')
-        self.comment_browser.setStyleSheet(
-            f'TextBrowser {{ border: 1px solid {get_border_color()}; border-radius: 6px; }}'
-        )
+        self._apply_comment_style()
+        qconfig.themeChangedFinished.connect(self._apply_comment_style)
         box.addWidget(self.comment_browser, 1)
 
         return container
+
+    def _apply_comment_style(self):
+        """点评框跟随主题配色（深色模式下避免白底刺眼）"""
+        background = get_dialog_bg_color().name()
+        self.comment_browser.setStyleSheet(f'''
+            TextBrowser {{
+                border: 1px solid {get_border_color().name()};
+                border-radius: 6px;
+                background-color: {background};
+                color: {get_text_color().name()};
+                padding: 8px;
+            }}
+        ''')
 
     # ==================== 图片与评价 ====================
     def _on_open_image(self):

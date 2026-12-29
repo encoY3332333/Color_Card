@@ -27,6 +27,9 @@ from core.logger import get_logger
 
 logger = get_logger("theme_generator")
 
+# 一组配色里任意两色的最小 RGB 曼哈顿距离（低于该值视为"看起来是同一个颜色"）
+MIN_COLOR_DISTANCE = 48
+
 # 支持的配色类型（与核心模块的算法命名保持一致）
 SCHEME_NAMES = {
     'monochromatic': '单色系',
@@ -233,7 +236,8 @@ class LocalThemeEngine:
 
         theme_name = primary.name
         if len(moods) > 1:
-            theme_name = f"{moods[0].name}·{moods[1].name[:2]}"
+            suffix = moods[1].name if len(moods[1].name) <= 4 else moods[1].name[:3]
+            theme_name = f"{moods[0].name}·{suffix}"
 
         description = self._build_description(text, theme_name, primary, colors, scheme)
         return ThemeResult(
@@ -341,43 +345,56 @@ class LocalThemeEngine:
         jitter = ((seed % 9) - 4) * 0.8
         base_hue = (hue + jitter) % 360
 
-        # 点缀色按配色类型取对比色相
-        accent_offset = {
-            'monochromatic': 0.0,
-            'analogous': 26.0,
-            'complementary': 180.0,
-            'split_complementary': 150.0,
-            'triadic': 120.0,
-        }.get(scheme, 32.0)
+        # 点缀色按配色类型取对比色相；单色方案改用明度差拉开层次
+        if scheme == 'monochromatic':
+            accent_hue, accent_v, accent_s = base_hue, max(18.0, value * 0.60), saturation
+        else:
+            accent_offset = {
+                'analogous': 34.0,
+                'complementary': 180.0,
+                'split_complementary': 150.0,
+                'triadic': 120.0,
+            }.get(scheme, 32.0)
+            accent_hue, accent_v, accent_s = base_hue + accent_offset, value, saturation
 
-        # 角色化配色：主色 → 辅助 → 点缀 → 深色 → 浅色
+        # 角色化配色：主色 → 深色 → 浅色 → 辅助 → 点缀
+        # 深色与浅色优先占位：一组可用配色必须有明暗两端，否则文字与底色无从取舍
         roles = [
             (base_hue, saturation, value),
-            (base_hue + 18, max(18.0, saturation - 14), min(96.0, value + 8)),
-            (base_hue + accent_offset, min(94.0, saturation + 4), min(94.0, value + 8)),
-            (base_hue, max(14.0, saturation * 0.55), max(16.0, value * 0.32)),
-            (base_hue, max(6.0, saturation * 0.12), 96.0),
+            (base_hue, max(14.0, saturation * 0.55), max(14.0, value * 0.30)),
+            (base_hue, max(6.0, saturation * 0.10), 96.0),
+            (base_hue + 16, max(18.0, saturation - 16), min(96.0, value + 10)),
+            (accent_hue, min(94.0, accent_s + 6), accent_v),
         ]
 
         colors: list[tuple[int, int, int]] = []
         for h, s, v in roles[:count]:
             r, g, b = hsb_to_rgb(h % 360, min(100.0, max(0.0, s)), min(100.0, max(0.0, v)))
             rgb = (int(r), int(g), int(b))
-            if all(sum(abs(a - b2) for a, b2 in zip(rgb, existing)) > 10 for existing in colors):
+            if all(sum(abs(a - b2) for a, b2 in zip(rgb, existing)) > MIN_COLOR_DISTANCE
+                   for existing in colors):
                 colors.append(rgb)
 
         # 去重后数量可能不足，用相邻明度补齐
         attempt = 0
-        while len(colors) < count and attempt < 12:
+        while len(colors) < count and attempt < 16:
             step = (attempt + 1) * 9
             h = (base_hue + (18 if attempt % 2 else -18)) % 360
             s = max(10.0, min(100.0, saturation - attempt * 4))
             v = max(14.0, min(97.0, value + (step if attempt % 3 else -step)))
             r, g, b = hsb_to_rgb(h, s, v)
             rgb = (int(r), int(g), int(b))
-            if all(sum(abs(a - b2) for a, b2 in zip(rgb, existing)) > 10 for existing in colors):
+            if all(sum(abs(a - b2) for a, b2 in zip(rgb, existing)) > MIN_COLOR_DISTANCE
+                   for existing in colors):
                 colors.append(rgb)
             attempt += 1
+
+        # 极端情况仍不足则直接补明度阶梯，保证数量与视觉差异
+        ladder = 8
+        while len(colors) < count and ladder <= 90:
+            r, g, b = hsb_to_rgb(base_hue, max(10.0, saturation * 0.8), float(ladder))
+            colors.append((int(r), int(g), int(b)))
+            ladder += 16
 
         return colors[:count]
 
@@ -408,7 +425,8 @@ class LocalThemeEngine:
             s2 = max(4.0, min(100.0, s * saturation_factor))
             r2, g2, b2 = hsb_to_rgb((h + hue_shift) % 360, s2, v2)
             candidate = (int(r2), int(g2), int(b2))
-            if all(sum(abs(a - b) for a, b in zip(candidate, existing)) > 10 for existing in colors):
+            if all(sum(abs(a - b) for a, b in zip(candidate, existing)) > MIN_COLOR_DISTANCE
+                   for existing in colors):
                 colors.append(candidate)
             index += 1
 

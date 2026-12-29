@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 from qfluentwidgets import (
     CaptionLabel, ComboBox, FluentIcon, InfoBar, InfoBarPosition, PrimaryPushButton,
-    PushButton, SmoothScrollArea, StrongBodyLabel, TransparentToolButton
+    PushButton, SmoothScrollArea, StrongBodyLabel, TransparentToolButton, qconfig
 )
 
 # 项目模块导入
@@ -53,6 +53,17 @@ class AIRegionInterface(QWidget):
         self._worker: AIWorker | None = None
 
         self._build_ui()
+
+    def _apply_list_style(self):
+        """列表区跟随主题（避免深色模式下出现白底）"""
+        self.scroll_area.setStyleSheet(f'''
+            SmoothScrollArea {{
+                border: 1px solid {get_border_color().name()};
+                border-radius: 6px;
+                background-color: transparent;
+            }}
+            SmoothScrollArea > QWidget > QWidget {{ background-color: transparent; }}
+        ''')
 
     # ==================== 界面 ====================
     def _build_ui(self):
@@ -152,10 +163,10 @@ class AIRegionInterface(QWidget):
 
         self.scroll_area = SmoothScrollArea(container)
         self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setStyleSheet(
-            f'SmoothScrollArea {{ border: 1px solid {get_border_color()}; border-radius: 6px; }}'
-        )
+        self._apply_list_style()
+        qconfig.themeChangedFinished.connect(self._apply_list_style)
         self.list_container = QWidget()
+        self.list_container.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         self.list_layout = QVBoxLayout(self.list_container)
         self.list_layout.setContentsMargins(8, 8, 8, 8)
         self.list_layout.setSpacing(6)
