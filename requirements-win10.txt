@@ -1,0 +1,9 @@
+# Windows 兼容版依赖：PySide6 降到 6.8.3（Qt 6.8 LTS），
+# 适用于系统较旧 / VC++ 运行库不全 / 装 6.10 后报
+# "DLL load failed while importing QtCore: 找不到指定的程序" 的机器。
+PySide6==6.8.3
+PySide6-Fluent-Widgets==1.11.3
+PySideSix-Frameless-Window>=0.8.0
+Pillow>=10.4.0
+requests>=2.32.5
+numpy>=1.26.0
