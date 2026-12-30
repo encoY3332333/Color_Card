@@ -10,10 +10,11 @@ from datetime import datetime
 from pathlib import Path
 
 # 第三方库导入
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QSplitter, QStackedWidget,
-    QSizePolicy, QVBoxLayout, QWidget
+    QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem, QSplitter,
+    QStackedWidget, QSizePolicy, QVBoxLayout, QWidget
 )
 from qfluentwidgets import (
     FluentIcon, InfoBar, InfoBarPosition, PrimaryPushButton,
@@ -30,6 +31,77 @@ from .color_wheel import HSBColorWheel
 from .histograms import RGBHistogramWidget, HueHistogramWidget
 
 
+class ThumbnailStrip(QListWidget):
+    """批量导入后的图片缩略图条：点哪张就切到哪张"""
+
+    image_selected = Signal(int)   # 索引
+
+    def __init__(self, parent=None):
+        """初始化"""
+        super().__init__(parent)
+        self.setViewMode(QListWidget.ViewMode.IconMode)
+        self.setFlow(QListWidget.Flow.LeftToRight)
+        self.setWrapping(False)
+        self.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.setMovement(QListWidget.Movement.Static)
+        self.setIconSize(QSize(88, 56))
+        self.setSpacing(4)
+        self.setFixedHeight(84)
+        self.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setStyleSheet('''
+            QListWidget { background: transparent; border: none; outline: none; }
+            QListWidget::item { border-radius: 6px; padding: 2px; }
+            QListWidget::item:selected { background: rgba(0, 160, 174, 60); }
+        ''')
+        self.currentRowChanged.connect(self._on_row_changed)
+        self.hide()
+
+    def set_images(self, paths: list[str]) -> None:
+        """重建缩略图列表
+
+        Args:
+            paths: 图片路径列表
+        """
+        self.blockSignals(True)
+        self.clear()
+        for index, path in enumerate(paths):
+            pixmap = QPixmap(path)
+            if not pixmap.isNull():
+                pixmap = pixmap.scaled(
+                    88, 56, Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation
+                )
+            item = QListWidgetItem(QIcon(pixmap), f'{index + 1}')
+            item.setToolTip(Path(path).name)
+            item.setSizeHint(QSize(96, 76))
+            self.addItem(item)
+        self.blockSignals(False)
+        self.setVisible(len(paths) > 1)
+
+    def set_current(self, index: int) -> None:
+        """选中指定图片（不触发切换信号）
+
+        Args:
+            index: 索引
+        """
+        if not (0 <= index < self.count()):
+            return
+        self.blockSignals(True)
+        self.setCurrentRow(index)
+        self.blockSignals(False)
+
+    def _on_row_changed(self, index: int) -> None:
+        """行变化后通知外部切图
+
+        Args:
+            index: 行号
+        """
+        if index >= 0:
+            self.image_selected.emit(index)
+
+
 class ColorAnalysisInterface(QWidget):
     """色彩分析界面"""
 
@@ -41,6 +113,8 @@ class ColorAnalysisInterface(QWidget):
         super().__init__(parent)
         self._config_manager = get_config_manager()
         self._color_service = None
+        self._image_paths: list[str] = []
+        self._image_index = -1
         self._setup_basic_ui()
         self._setup_delayed_ui()
         get_locale_manager().language_changed.connect(self._on_language_changed)
@@ -129,6 +203,12 @@ class ColorAnalysisInterface(QWidget):
         favorite_toolbar_layout.setContentsMargins(0, 8, 0, 8)
         favorite_toolbar_layout.setSpacing(10)
 
+        self.open_image_button = PushButton(FluentIcon.PHOTO, '打开 / 更换图片', self)
+        self.open_image_button.setFixedHeight(32)
+        self.open_image_button.setToolTip('选择一个或多个图片；多选后会生成缩略图条，点缩略图即可切换')
+        self.open_image_button.clicked.connect(self.open_image)
+        favorite_toolbar_layout.addWidget(self.open_image_button)
+
         self.favorite_button = PrimaryPushButton(FluentIcon.HEART, tr('color_analysis.favorite'), self)
         self.favorite_button.setFixedHeight(32)
         self.favorite_button.clicked.connect(self._on_favorite_clicked)
@@ -156,6 +236,10 @@ class ColorAnalysisInterface(QWidget):
 
         favorite_toolbar_layout.addStretch()
 
+        self.thumbnail_strip = ThumbnailStrip(self)
+        self.thumbnail_strip.image_selected.connect(self._on_thumbnail_selected)
+        self.main_splitter.addWidget(self.thumbnail_strip)
+
         self.main_splitter.addWidget(favorite_toolbar)
 
         # 下半部分：色卡面板
@@ -163,7 +247,7 @@ class ColorAnalysisInterface(QWidget):
         self.color_card_panel.setMinimumHeight(130)
         self.main_splitter.addWidget(self.color_card_panel)
 
-        self.main_splitter.setSizes([350, 36, 180])
+        self.main_splitter.setSizes([320, 84, 36, 175])
 
     def _setup_delayed_ui(self):
         """延迟初始化（复杂组件）"""
@@ -212,22 +296,68 @@ class ColorAnalysisInterface(QWidget):
         self.image_canvas.image_cleared.connect(self.on_image_cleared)
 
     def open_image(self):
-        """打开图片文件"""
-        file_path, _ = QFileDialog.getOpenFileName(
+        """打开图片文件（支持多选批量导入，可随时更换）"""
+        file_paths, _ = QFileDialog.getOpenFileNames(
             self,
-            tr('color_analysis.select_image'),
+            '选择图片（可多选）',
             get_last_directory("image_import", get_default_image_directory()),
             tr('color_analysis.image_filter')
         )
 
-        if file_path:
-            log_user_action(
-                action="open_image",
-                params={"path": file_path, "source": "color_analysis"},
-                result="success"
+        if not file_paths:
+            return
+
+        log_user_action(
+            action="open_image",
+            params={"count": len(file_paths), "source": "color_analysis"},
+            result="success"
+        )
+        set_last_directory("image_import", str(Path(file_paths[0]).parent))
+        self.load_images(file_paths)
+
+    def load_images(self, paths) -> None:
+        """载入一批图片并显示第一张（供批量导入与外部调用）
+
+        Args:
+            paths: 图片路径列表
+        """
+        valid_paths = [str(path) for path in paths if Path(path).is_file()]
+        if not valid_paths:
+            return
+
+        # 去重并保持顺序
+        self._image_paths = list(dict.fromkeys(valid_paths))
+        self._image_index = 0
+        self.thumbnail_strip.set_images(self._image_paths)
+        self.thumbnail_strip.set_current(0)
+        self.image_canvas.set_image(self._image_paths[0])
+
+        if len(self._image_paths) > 1:
+            InfoBar.success(
+                title='已载入多张图片',
+                content=f'共 {len(self._image_paths)} 张，点下方缩略图即可切换分析对象。',
+                orient=Qt.Orientation.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP,
+                duration=2600,
+                parent=self
             )
-            set_last_directory("image_import", str(Path(file_path).parent))
-            self.image_canvas.set_image(file_path)
+
+    def _on_thumbnail_selected(self, index: int) -> None:
+        """点击缩略图切换图片
+
+        Args:
+            index: 图片索引
+        """
+        if not getattr(self, '_image_paths', None):
+            return
+        if index == self._image_index:
+            return
+        if not (0 <= index < len(self._image_paths)):
+            return
+        self._image_index = index
+        self.thumbnail_strip.set_current(index)
+        self.image_canvas.set_image(self._image_paths[index])
 
     def on_image_loaded(self, image_path):
         """图片加载完成回调"""
@@ -274,6 +404,15 @@ class ColorAnalysisInterface(QWidget):
         """
         # 取消颜色提取任务
         self._get_color_service().cancel_extraction()
+
+        # 清空批量列表与缩略图条
+        self._image_paths = []
+        self._image_index = -1
+        if hasattr(self, 'thumbnail_strip'):
+            self.thumbnail_strip.blockSignals(True)
+            self.thumbnail_strip.clear()
+            self.thumbnail_strip.blockSignals(False)
+            self.thumbnail_strip.hide()
 
         self.image_canvas.clear_image(emit_signal)
         self.color_card_panel.clear_all()
